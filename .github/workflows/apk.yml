@@ -27,16 +27,36 @@ jobs:
       - name: Capacitor projesini hazirla
         run: |
           set -e
-          mkdir -p app/www
+          mkdir -p app/www/fonts/files
           cp index.html manifest.webmanifest icon-192.png icon-512.png app/www/
           cp apk/capacitor.config.json app/
           cd app
           npm init -y > /dev/null
-          npm i --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm i --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/share@7 @fontsource/chakra-petch@5
+
+          # Yazi tipi (Chakra Petch, OFL lisansli) uygulamanin icine gomulur: internet olmadan da ayni gorunur.
+          P=node_modules/@fontsource/chakra-petch
+          LATIN='U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
+          LATINEXT='U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF'
+          : > www/fonts/fonts.css
+          for w in 400 500 600 700; do
+            cp $P/files/chakra-petch-latin-$w-normal.woff2 $P/files/chakra-petch-latin-ext-$w-normal.woff2 www/fonts/files/
+            echo "@font-face{font-family:'Chakra Petch';font-style:normal;font-display:swap;font-weight:$w;src:url(./files/chakra-petch-latin-$w-normal.woff2) format('woff2');unicode-range:$LATIN}" >> www/fonts/fonts.css
+            echo "@font-face{font-family:'Chakra Petch';font-style:normal;font-display:swap;font-weight:$w;src:url(./files/chakra-petch-latin-ext-$w-normal.woff2) format('woff2');unicode-range:$LATINEXT}" >> www/fonts/fonts.css
+          done
+          cp $P/LICENSE www/fonts/OFL.txt
+          sed -i '/rel="preconnect"/d' www/index.html
+          sed -i 's|https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap|fonts/fonts.css|' www/index.html
+          grep -q 'fonts/fonts.css' www/index.html
+          ! grep -q 'fonts.googleapis.com' www/index.html
+          ls -la www/fonts www/fonts/files
+          head -c 600 www/fonts/fonts.css; echo
+
           npx cap add android
           npx cap sync android
+          cat android/app/src/main/assets/capacitor.plugins.json
 
-      - name: Android ayarlari (yatay, tam ekran, simge, surum)
+      - name: Android ayarlari (yatay, tam ekran, titresim, simge, surum)
         run: |
           set -e
           cd app/android
@@ -45,7 +65,10 @@ jobs:
           # yatay ekran
           sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' $A/AndroidManifest.xml
           grep -q sensorLandscape $A/AndroidManifest.xml
-          # tam ekran + ekran acik kalsin
+          # titresim izni (yoksa WebView'daki navigator.vibrate sessizce calismaz)
+          sed -i 's|</manifest>|    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>|' $A/AndroidManifest.xml
+          grep -q android.permission.VIBRATE $A/AndroidManifest.xml
+          # tam ekran, geri tusu, kenar hareketleri
           mkdir -p $A/java/com/neonabyss/game
           cp ../../apk/MainActivity.java $A/java/com/neonabyss/game/MainActivity.java
           # surum numarasi (guncellemeler icin her derlemede artar)
@@ -60,7 +83,7 @@ jobs:
           cp -r ../../apk/res/. $RES/
           # acilis ekrani koyu renk olsun
           sed -i 's|@drawable/splash|@color/na_bg|' $RES/values/styles.xml || true
-          cat $RES/values/styles.xml
+          cat $A/AndroidManifest.xml
 
       - name: Derle
         run: |
@@ -87,6 +110,10 @@ jobs:
           "$BT/apksigner" verify --print-certs out/neon-abyss.apk
           ls -la out
           sha256sum out/neon-abyss.apk
+          echo "--- izinler ---"
+          "$BT/aapt2" dump permissions out/neon-abyss.apk
+          echo "--- rozet ---"
+          "$BT/aapt2" dump badging out/neon-abyss.apk | grep -E "^(package|sdkVersion|targetSdkVersion|application-label:|launchable-activity)" | cut -c1-160
 
       - name: Surum olarak yayinla
         env:
@@ -96,5 +123,5 @@ jobs:
           TAG="apk-${{ github.run_number }}"
           gh release create "$TAG" out/neon-abyss.apk \
             --title "NEON ABYSS APK #${{ github.run_number }}" \
-            --notes "Android icin NEON ABYSS. Indirip ac, 'bilinmeyen kaynaklardan yukle' iznini ver. Eski surumun ustune guncelleme olarak kurulur (ilerleme silinmez)." \
+            --notes "Android icin NEON ABYSS: yatay, tam ekran, internet gerekmez. Indirip ac; ilk kurulumda 'bilinmeyen kaynaklardan yukle' izni gerekir. Ayni anahtarla imzalandigi icin eski surumun ustune guncelleme olarak kurulur, ilerleme silinmez." \
             --latest

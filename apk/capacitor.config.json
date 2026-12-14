@@ -3,5 +3,7 @@
   "appName": "NEON ABYSS",
   "webDir": "www",
   "backgroundColor": "#02030a",
-  "server": { "androidScheme": "https" }
+  "loggingBehavior": "production",
+  "server": { "androidScheme": "https" },
+  "android": { "loggingBehavior": "production" }
 }

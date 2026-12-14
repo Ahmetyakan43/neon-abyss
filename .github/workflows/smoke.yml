@@ -1,11 +1,20 @@
 name: Emulator testi
 
-# En son yayinlanan APK'yi sanal bir Android telefonda acar, ekran goruntusu alir.
+# APK'yi sanal bir Android telefonda bastan sona dener (guncelleme kurulumu, cevrimdisi acilis, menuler,
+# oyun, geri tusu, ana ekrana cikis/donus, paylasma) ve ekran goruntulerini + gunlugu kaydeder.
 on:
   workflow_dispatch:
     inputs:
+      new_tag:
+        description: 'Denenecek surum etiketi (bos = en son)'
+        required: false
+        default: ''
+      old_tag:
+        description: 'Uzerine guncelleme denenecek eski surum etiketi (bos = deneme)'
+        required: false
+        default: 'apk-2'
       taps:
-        description: 'Istege bagli dokunuslar, ornek: 1200,700;1200,500'
+        description: 'Istege bagli ek dokunuslar, ornek: 1200,700;s:500,800,760,620,3000'
         required: false
         default: ''
 
@@ -15,14 +24,26 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: APK'yi indir
+      - name: APK'leri indir
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download --repo "${{ github.repository }}" --pattern neon-abyss.apk
+        run: |
+          set -e
+          if [ -n "${{ inputs.new_tag }}" ]; then
+            gh release download "${{ inputs.new_tag }}" --repo "${{ github.repository }}" --pattern neon-abyss.apk
+          else
+            gh release download --repo "${{ github.repository }}" --pattern neon-abyss.apk
+          fi
+          if [ -n "${{ inputs.old_tag }}" ]; then
+            mkdir -p old
+            gh release download "${{ inputs.old_tag }}" --repo "${{ github.repository }}" --pattern neon-abyss.apk --dir old
+            mv old/neon-abyss.apk old.apk
+          fi
+          ls -la *.apk
 
       - name: KVM
         run: |
@@ -30,7 +51,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Emulatorde ac
+      - name: Emulatorde dene
         uses: reactivecircus/android-emulator-runner@v2
         env:
           TAPS: ${{ inputs.taps }}

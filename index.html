@@ -61,7 +61,7 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 .sb i u{position:absolute;left:0;top:0;bottom:0;background:var(--sc);box-shadow:0 0 8px var(--sc)}
 .mstat{display:flex;gap:6px 16px;flex-wrap:wrap;justify-content:center;color:var(--dim);font-size:11px;letter-spacing:.08em;flex:none}
 .mstat b{color:var(--tx);font-size:14px;margin-left:5px}
-.who{font-size:11px;color:var(--g);letter-spacing:.06em;min-height:14px;flex:none}
+.who{font-size:11px;color:var(--g);letter-spacing:.06em;min-height:14px;flex:none}.who:empty,#mutRow:empty{display:none}
 .ptip{display:none;font-size:11px;color:var(--dim);flex:none}
 @media (orientation:portrait) and (pointer:coarse){.ptip{display:block}}
 .cards{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;flex:none}
@@ -141,8 +141,8 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 }
 /* telefon yatay: kısa ekran */
 @media (max-height:520px){
-  .logo{font-size:34px}.tag{display:none}.ship canvas{height:46px}.ship p{display:none}.ship{width:150px;padding:8px}
-  .btn.primary{padding:10px 44px;min-height:48px;font-size:16px}.screen{gap:7px}
+  .logo{font-size:30px}.tag{display:none}.ship canvas{height:40px;margin-bottom:2px}.ship p{display:none}.ship{width:150px;padding:8px}.sb{margin-top:2px}.btn.small{min-height:38px;padding:7px 14px}
+  .btn.primary{padding:10px 44px;min-height:48px;font-size:16px}.screen{gap:6px;padding-top:calc(var(--sat) + 6px);padding-bottom:calc(var(--sab) + 6px)}.ships{padding:4px 6px 6px}
   .h2{font-size:22px}.big{font-size:34px}.grid2{font-size:12px}.cores{font-size:16px}
   .card{min-height:0;padding:8px 12px 8px 50px}.ic{width:30px;height:30px;margin-top:-15px}.card p{font-size:11px}.card h3{font-size:14px}
 }
@@ -294,7 +294,11 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;mouse.down=false;if(typeof onBlurPause==='function')onBlurPause()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&typeof onBlurPause==='function')onBlurPause();else if(!document.hidden&&typeof state!=='undefined'&&state==='play')keepAwake()});
+/* uygulama arka plana gidince oyun durur ve ses susar; dönünce (duraklatılmış değilse) ses geri gelir */
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(typeof onBlurPause==='function')onBlurPause();Snd.suspend()}
+  else if(typeof state!=='undefined'){if(state==='play')keepAwake();if(state!=='pause')Snd.resume()}
+});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('contextmenu',e=>e.preventDefault());
 
@@ -378,8 +382,10 @@ const Snd=(()=>{
   const PROG=[{r:0,t:[0,3,7]},{r:-4,t:[0,4,7]},{r:3,t:[0,4,7]},{r:-2,t:[0,4,7]}];
   const hz=s=>55*Math.pow(2,s/12);
 
+  /* bağlam kapalıysa aç; sessizce başarısız olabilir (izin yoksa), sonraki dokunuşta yeniden denenir */
+  function wake(){try{const p=ac.resume();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
   function init(){
-    if(ac){if(ac.state==='suspended')ac.resume();return}
+    if(ac){if(ac.state!=='running'&&!document.hidden&&!(typeof state!=='undefined'&&state==='pause'))wake();return}
     const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
     try{ac=new AC()}catch(e){ac=null;return}
     comp=ac.createDynamicsCompressor();comp.threshold.value=-16;comp.knee.value=20;comp.ratio.value=6;comp.attack.value=.004;comp.release.value=.25;
@@ -396,7 +402,7 @@ const Snd=(()=>{
   function vol(){if(!ac)return;mBus.gain.value=settings.music*.55;sBus.gain.value=settings.sfx}
   function duck(a,t){if(!ac)return;const n=ac.currentTime,b=settings.music*.55;mBus.gain.cancelScheduledValues(n);mBus.gain.setValueAtTime(b*a,n);mBus.gain.linearRampToValueAtTime(b,n+t)}
   function suspend(){if(ac&&ac.state==='running')ac.suspend()}
-  function resume(){if(ac&&ac.state==='suspended')ac.resume()}
+  function resume(){if(ac&&ac.state!=='running')wake()}
 
   function tone(o){
     if(!ac||voices>56)return;
@@ -490,7 +496,7 @@ const Snd=(()=>{
   function setMusic(on,inten,boss){
     M.on=on;M.inten=inten;M.boss=!!boss;M.bpm=106+inten*8+(boss?8:0);
   }
-  return {init,vol,duck,play,setMusic,suspend,resume,get ready(){return !!ac}};
+  return {init,vol,duck,play,setMusic,suspend,resume,get ready(){return !!ac},get state(){return ac?ac.state:'none'}};
 })();
 /* =====================================================================
    NEON ABYSS — görsel efektler: parçacıklar, yaylı ızgara, kamera, bloom
@@ -1811,10 +1817,19 @@ function updateWho(){
 /* ---------- paylaşım ---------- */
 function shareText(){
   const m=MODES.find(x=>x.id===G.mode);
-  return `NEON ABYSS — ${fmt(G.score)} puan, dalga ${G.bestWave}, ${G.kills} öldürme (${pl.ship.name} · ${m?m.name:''} · ${G.D.name}${G.won?' · ZAFER':''}). Beni geçebilir misin?`;
+  return `NEON ABYSS — ${fmt(G.score)} puan, dalga ${G.bestWave}, ${G.kills} öldürme (${pl.ship.name} · ${m?m.name:''} · ${G.D.name}${G.won?' · ZAFER':''}). Beni geçebilir misin?`+(window.NA_LINK?'\n'+window.NA_LINK:'');
+}
+/* Android uygulamasında yerel paylaşım penceresi (Capacitor Share); yoksa false */
+async function nativeShare(text,dialogTitle){
+  try{
+    const S=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.Share;
+    if(S&&S.share){await S.share({title:'NEON ABYSS',text,dialogTitle});return true}
+  }catch(e){if(/cancel/i.test(String(e&&e.message||e)))return true}
+  return false;
 }
 async function shareScore(){
   const t=shareText();
+  if(await nativeShare(t,'Skoru gönder'))return;
   try{if(navigator.share&&(touch.coarse||touch.on)){await navigator.share({text:t});return}}catch(e){}
   try{await navigator.clipboard.writeText(t);toast('Skor panoya kopyalandı — arkadaşlarına yapıştır!')}
   catch(e){toast(t)}
@@ -1911,14 +1926,19 @@ function boardTable(rows,valKey,wKey,title){
   return box;
 }
 function hScore(body){
-  const nameRow=h('div','hrow'),L=h('div','hl');
-  L.appendChild(h('b',null,'Oyuncu adı'));L.appendChild(h('span',null,'Arkadaşların skor tablosunda bu adı görür (en fazla 16 karakter).'));
-  const inp=h('input','nm-in');inp.type='text';inp.maxLength=16;inp.placeholder='Adın';inp.value=save.name||'';
-  inp.oninput=()=>{save.name=inp.value.trim().slice(0,16);saveAll()};
-  inp.onchange=()=>{presenceNow(false);pushScore()};
-  nameRow.appendChild(L);nameRow.appendChild(inp);body.appendChild(nameRow);
+  const hosted=!!window.claude;                 /* claude.ai içinde mi? (ortak skor tablosu yalnızca orada var) */
+  if(hosted){
+    const nameRow=h('div','hrow'),L=h('div','hl');
+    L.appendChild(h('b',null,'Oyuncu adı'));L.appendChild(h('span',null,'Arkadaşların skor tablosunda bu adı görür (en fazla 16 karakter).'));
+    const inp=h('input','nm-in');inp.type='text';inp.maxLength=16;inp.placeholder='Adın';inp.value=save.name||'';
+    inp.oninput=()=>{save.name=inp.value.trim().slice(0,16);saveAll()};
+    inp.onchange=()=>{presenceNow(false);pushScore()};
+    nameRow.appendChild(L);nameRow.appendChild(inp);body.appendChild(nameRow);
+  }
   if(!Social.db||!Social.uid){
-    body.appendChild(h('p','hint','Ortak skor tablosu bu sayfa Claude üzerinden, giriş yapmış ve katkıda bulunma (Contributor) yetkisi olan kişilerle açıldığında çalışır. Şu an yalnızca kendi rekorların kayıtlı.'));
+    body.appendChild(h('p','hint',hosted
+      ?'Ortak skor tablosu bu sayfa Claude üzerinden, giriş yapmış ve katkıda bulunma (Contributor) yetkisi olan kişilerle açıldığında çalışır. Şu an yalnızca kendi rekorların kayıtlı.'
+      :'Ortak skor tablosu bu sürümde yok; rekorların bu telefonda saklanır. Oyun sonunda "Skoru Paylaş" ile skorunu arkadaşlarına gönderip yarışabilirsin.'));
     const mine=h('div','board');mine.appendChild(h('h4',null,'Rekorların'));
     [['En yüksek skor',fmt(save.best)],['En iyi dalga',save.bestWave],['Toplam öldürme',fmt(save.kills)],['En yüksek kombo',save.bestCombo],['Bugünkü günlük',fmt(save.daily.date===dailyKey()?save.daily.best:0)]].forEach(([a,b])=>{
       const li=h('div','brow');li.appendChild(h('span','nm',a));li.appendChild(h('span','sc',String(b)));mine.appendChild(li)});
@@ -2440,6 +2460,21 @@ function toMenu(){
   Snd.resume();Snd.setMusic(true,0,false);startDemo();buildMenu();presenceNow(false);
 }
 function onBlurPause(){if(state==='play')pauseGame()}
+/* Android geri tuşu / geri hareketi (uygulama kabuğu çağırır). true = olay burada tüketildi, uygulama kapanmaz. */
+let exitArm=0;
+function naBack(){
+  if($('how').classList.contains('show')){show('how',false);return true}
+  if($('settings').classList.contains('show')){show('settings',false);saveAll();return true}
+  if($('hangar').classList.contains('show')){$('btnHangarBack').onclick();return true}
+  if(state==='play'){pauseGame();return true}
+  if(state==='pause'){resumeGame();return true}
+  if(state==='levelup'||state==='dead')return true;
+  if(state==='over'||state==='victory'){toMenu();return true}
+  const now=Date.now();                       /* ana menü: 2 sn içinde ikinci basış uygulamayı kapatır */
+  if(now-exitArm<2000)return false;
+  exitArm=now;toast('Çıkmak için tekrar geri tuşuna bas');return true;
+}
+window.naBack=naBack;
 
 /* ---- yükseltme seçimi ---- */
 let curOpts=[];
@@ -2552,7 +2587,8 @@ function bindUI(){
   on('sMusic','music',()=>Snd.vol());on('sSfx','sfx',()=>{Snd.vol();Snd.play('ui')});on('sQual','quality',resize);
   on('sBloom','bloom');on('sShake','shake');on('sAuto','autofire');on('sDmg','dmgnum');on('sScan','scan',syncSettings);
   on('sHaptic','haptic',()=>vib(25));on('sAim','aimassist');on('sHand','hand');on('sCtrl','ctrl');
-  document.addEventListener('pointerdown',()=>Snd.init(),true);
+  /* ses: dokunmatikte "izin veren" olay parmağın kalkmasıdır; üçünde de dene */
+  for(const ev of ['pointerdown','pointerup','touchend'])document.addEventListener(ev,()=>Snd.init(),true);
 }
 
 let muteBak=null;
@@ -2606,24 +2642,58 @@ window.__na={get G(){return G},get pl(){return pl},get PS(){return PS},get state
 boot();
 </script>
 <script>
-/* --- yalnızca web sürümü: çevrimdışı çalışma + "uygulama olarak kur" --- */
-if('serviceWorker' in navigator&&location.protocol!=='file:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+/* --- yalnızca web / Android uygulaması sürümü (claude.ai sürümünde yok) --- */
+window.NA_LINK='https://ahmetyakan43.github.io/neon-abyss/';
+window.NA_APK='https://github.com/Ahmetyakan43/neon-abyss/releases/latest/download/neon-abyss.apk';
 (function(){
-  let dip=null;
-  /* Android uygulaması (WebView) içinde miyiz? Orada zaten tam ekran açılır: Tam Ekran / Kur düğmeleri gereksiz */
-  const inApp=/; wv\)/.test(navigator.userAgent)||!!window.Capacitor;
-  if(inApp)['btnFs','btnFs2'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display='none'});
+  const ua=navigator.userAgent;
+  /* Android uygulaması (WebView) içinde miyiz? */
+  const inApp=/; wv\)/.test(ua)||!!window.Capacitor;
   const standalone=inApp||matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches||navigator.standalone;
-  function addBtn(label,fn){
-    if(document.getElementById('btnInstall')||standalone)return;
-    const b=document.createElement('button');b.className='btn small';b.id='btnInstall';b.textContent=label;b.onclick=fn;
-    document.getElementById('btnFs').parentNode.appendChild(b);return b;
+  /* çevrimdışı çalışma (yalnızca tarayıcıda; uygulamanın dosyaları zaten içinde) */
+  if(!inApp&&'serviceWorker' in navigator&&location.protocol!=='file:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+
+  const row=$('btnFs').parentNode;
+  function addBtn(id,label,fn){
+    if(document.getElementById(id))return null;
+    const b=document.createElement('button');b.className='btn small';b.id=id;b.textContent=label;b.onclick=fn;row.appendChild(b);return b;
   }
-  addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;
-    const b=addBtn('Uygulama Olarak Kur',async()=>{if(!dip)return;dip.prompt();try{await dip.userChoice}catch(_){}dip=null;const x=document.getElementById('btnInstall');if(x)x.remove()});void b});
-  addEventListener('appinstalled',()=>{const x=document.getElementById('btnInstall');if(x)x.remove()});
-  if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!standalone){
-    addBtn('Ana Ekrana Ekle',()=>toast('Safari\'de Paylaş simgesine dokun, sonra "Ana Ekrana Ekle"yi seç'));
+  async function invite(){
+    const t='NEON ABYSS — telefonda tek başparmakla oynanan neon nişancı oyunu. Dene: '+NA_LINK;
+    if(await nativeShare(t,'Arkadaşına gönder'))return;
+    try{await navigator.clipboard.writeText(t);toast('Bağlantı panoya kopyalandı — arkadaşına yapıştır!')}catch(e){toast(NA_LINK)}
+  }
+
+  if(inApp){
+    /* uygulama zaten tam ekran açılır: "Tam Ekran" yerine "Arkadaşına Gönder" */
+    $('btnFs2').style.display='none';
+    const b=$('btnFs');b.textContent='Arkadaşına Gönder';b.onclick=invite;
+  }else{
+    let dip=null;
+    addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;
+      if(!standalone)addBtn('btnInstall','Uygulama Olarak Kur',async()=>{if(!dip)return;dip.prompt();try{await dip.userChoice}catch(_){}dip=null;const x=document.getElementById('btnInstall');if(x)x.remove()})});
+    addEventListener('appinstalled',()=>{const x=document.getElementById('btnInstall');if(x)x.remove()});
+    if(!standalone&&/Android/i.test(ua))addBtn('btnApk','Android Uygulaması (APK)',()=>{location.href=NA_APK});
+    if(/iphone|ipad|ipod/i.test(ua)&&!standalone)addBtn('btnInstall','Ana Ekrana Ekle',()=>toast('Safari\'de Paylaş simgesine dokun, sonra "Ana Ekrana Ekle"yi seç'));
+  }
+
+  /* --- Android uygulamasında tanılama: adb logcat'te "NA_DIAG" satırları (kullanıcıya görünmez) --- */
+  if(inApp){
+    const L=(tag,o)=>{try{console.log('NA_DIAG '+tag+' '+JSON.stringify(o))}catch(e){}};
+    const na=()=>window.__na||null;
+    const faces=()=>{const c={};try{document.fonts.forEach(f=>{c[f.status]=(c[f.status]||0)+1})}catch(e){}return c};
+    L('boot',{ua:ua.slice(0,110),vib:typeof navigator.vibrate,wake:!!navigator.wakeLock,
+      share:!!(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.Share),size:innerWidth+'x'+innerHeight,dpr:devicePixelRatio,
+      SA:na()&&na().SA,touch:!!(na()&&na().touch.on),q:na()&&na().settings.quality,online:navigator.onLine});
+    let last='';
+    setInterval(()=>{
+      const a=na();if(!a)return;
+      const s={st:a.state,vis:document.visibilityState,au:Snd.state,tc:!!a.touch.on};
+      const k=JSON.stringify(s);
+      if(k!==last){last=k;L('state',Object.assign(s,{fps:Math.round(a.fps||0),t:a.G?+a.G.time.toFixed(1):0,score:a.G?Math.floor(a.G.score):0}))}
+    },400);
+    document.fonts.ready.then(()=>L('fonts',{faces:faces(),chakra700:document.fonts.check('700 20px "Chakra Petch"')}));
+    setInterval(()=>{const a=na();if(a)L('fps',{fps:Math.round(a.fps||0),q:a.settings.quality})},15000);
   }
 })();
 </script>
