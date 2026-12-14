@@ -15,6 +15,18 @@ n=2
 IFS=';' read -ra T <<< "$TAPS"
 for t in "${T[@]}"; do
   [ -z "$t" ] && continue
+  if [[ "$t" == s:* ]]; then
+    # surukle: s:x1,y1,x2,y2,ms  (arka planda basili tutar, 3 sn sonra goruntu alir)
+    IFS=',' read -r x1 y1 x2 y2 ms <<< "${t#s:}"
+    echo "surukle: $x1 $y1 -> $x2 $y2 ($ms ms)"
+    adb shell input swipe "$x1" "$y1" "$x2" "$y2" "$ms" &
+    SW=$!
+    sleep 3
+    adb exec-out screencap -p > "shots/$(printf %02d $n)-surukle.png"
+    wait $SW
+    n=$((n+1))
+    continue
+  fi
   x=${t%,*}; y=${t#*,}
   echo "dokun: $x $y"
   adb shell input tap "$x" "$y"
