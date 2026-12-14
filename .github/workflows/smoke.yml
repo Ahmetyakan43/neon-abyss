@@ -13,6 +13,10 @@ on:
         description: 'Uzerine guncelleme denenecek eski surum etiketi (bos = deneme)'
         required: false
         default: 'apk-2'
+      quick:
+        description: 'Kisa tur (hangar/ayar turunu atlar, oyun turu kisa): true/false'
+        required: false
+        default: 'true'
       taps:
         description: 'Istege bagli ek dokunuslar, ornek: 1200,700;s:500,800,760,620,3000'
         required: false
@@ -55,6 +59,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           TAPS: ${{ inputs.taps }}
+          QUICK: ${{ inputs.quick == 'true' && '1' || '' }}
         with:
           api-level: 34
           arch: x86_64

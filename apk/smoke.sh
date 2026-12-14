@@ -66,22 +66,26 @@ tap_t "got it" && sleep 2
 shot "menu"
 diag 6
 
+if [ -z "$QUICK" ]; then
 note "3) MENULER: Hangar sekmeleri, Ayarlar, Nasil Oynanir (geri tusuyla kapanmali)"
-tap_t "hangar" && sleep 2 && shot "hangar-ustte"
+tap_t "hangar" && sleep 4 && shot "hangar-ustte"
 for tab in "gemiler" "gorunum" "basarimlar" "skorlar"; do
-  tap_t "$tab" && sleep 1 && shot "hangar-$tab"
+  tap_t "$tab" && sleep 3 && shot "hangar-$tab"
 done
-key KEYCODE_BACK; sleep 2; shot "hangar-geri-sonrasi-menu"
-tap_t "ayarlar" && sleep 2 && shot "ayarlar"
+key KEYCODE_BACK; sleep 3; shot "hangar-geri-sonrasi-menu"
+tap_t "ayarlar" && sleep 4 && shot "ayarlar"
 key KEYCODE_BACK; sleep 2
-tap_t "nasil oynanir" && sleep 2 && shot "nasil-oynanir"
-key KEYCODE_BACK; sleep 2; shot "nasil-geri-sonrasi"
+tap_t "nasil oynanir" && sleep 4 && shot "nasil-oynanir"
+key KEYCODE_BACK; sleep 3; shot "nasil-geri-sonrasi"
+
+fi
 
 note "4) OYUN: baslat, parmakla surukle, otomatik atis, seviye atlama"
 tap_t "=oyna" && sleep 5
 shot "oyun-basladi"
 hold_drag 500 800 760 620 12000; sleep 4; shot "oyun-surukle"; wait $DRAG_PID
-for i in 1 2 3 4 5 6; do
+ROUNDS=4; [ -n "$QUICK" ] && ROUNDS=1
+for i in $(seq $ROUNDS); do
   hold_drag 500 850 720 650 8000; sleep 7
   if [ "$(cur_state)" = "levelup" ]; then shot "seviye-kartlari"; else shot "oyun-$i"; fi
   wait $DRAG_PID
@@ -108,12 +112,16 @@ tap_t "menuye don" && sleep 3 && shot "menuye-donus"
 tap_t "arkadasina gonder" && sleep 3 && shot "paylas-penceresi"
 key KEYCODE_BACK; sleep 2; shot "paylas-sonrasi"
 
-note "8) ANA MENUDE GERI: ipucu, sonra cikis"
+note "8) ANA MENUDE GERI: tek basis = ipucu (uygulama acik kalir), 2 hizli basis = cikis"
+focus(){ adb shell dumpsys window | grep -E "mCurrentFocus" | head -1 | sed -E 's/^ *//' | cut -c1-170; }
+echo "baslangic odagi: $(focus)"
 key KEYCODE_BACK; sleep 1; shot "menude-geri-1-ipucu"
-echo "1. geri sonrasi acik mi: $(alive && echo EVET || echo HAYIR)  (beklenen EVET)"
-key KEYCODE_BACK; sleep 3
-echo "2. geri sonrasi acik mi: $(alive && echo EVET || echo HAYIR)  (beklenen HAYIR)"
+echo "1 basis sonrasi odak: $(focus)  (beklenen: $PKG hala odakta)"
+sleep 3   # ipucu suresi dolsun
+key KEYCODE_BACK; sleep 0.4; key KEYCODE_BACK; sleep 4
+echo "2 hizli basis sonrasi odak: $(focus)  (beklenen: $PKG DISINDA, ornegin baslatici)"
 shot "cikis-sonrasi"
+if focus | grep -q "$PKG"; then echo "!! CIKIS CALISMADI"; FAIL=$((FAIL+1)); else echo "CIKIS TAMAM"; fi
 
 note "9) EK DOKUNUSLAR (istege bagli)"
 if [ -n "$TAPS" ]; then

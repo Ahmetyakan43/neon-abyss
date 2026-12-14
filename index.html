@@ -2609,9 +2609,10 @@ function handleKeys(){
 }
 
 /* ---- ana döngü ---- */
-let lastT=0,fpsAvg=60,lowT=0,lastQ=-99,wasUlt=false;
+let lastT=0,fpsAvg=60,lowT=0,lastQ=-99,wasUlt=false,frameN=0;
 function autoQuality(raw,t){
-  if(state!=='play'||G.demo||raw>.25)return;
+  /* 1,5 sn'den uzun kare = arka plandan dönüş/donma, ölçüme katma; ondan kısa ama yavaş her kare (çok düşük kare hızı dahil) sayılır */
+  if(state!=='play'||G.demo||raw>1.5)return;
   if(raw>1/38)lowT+=raw;else lowT=Math.max(0,lowT-raw*2);
   if(lowT>3.5&&settings.quality>0&&t-lastQ>10){
     settings.quality--;lastQ=t;lowT=0;resize();saveAll();toast('Akıcılık için kalite düşürüldü ('+['Düşük','Orta','Yüksek'][settings.quality]+')');
@@ -2620,7 +2621,8 @@ function autoQuality(raw,t){
 function frame(now){
   requestAnimationFrame(frame);
   const t=now/1000,raw=t-lastT;lastT=t;if(raw<=0)return;const dt=Math.min(raw,.05);
-  if(raw<.25)fpsAvg+=((1/raw)-fpsAvg)*.05;
+  frameN++;
+  if(raw<1.5)fpsAvg+=((1/raw)-fpsAvg)*.05;
   readInput();handleKeys();
   if(state==='play'||state==='menu'||state==='dead')updateWorld(dt);
   if(state==='play'&&!G.demo){const rd=pl.nova>=100;if(rd&&!wasUlt){vib(25);Snd.play('ui')}wasUlt=rd}
@@ -2638,7 +2640,7 @@ function boot(){
   initSocial();
   requestAnimationFrame(frame);
 }
-window.__na={get G(){return G},get pl(){return pl},get PS(){return PS},get state(){return state},get fps(){return fpsAvg},enemies,startRun,UPS,dir,takeUpgrade,spawnBoss,startWave,killEnemy,hurtPlayer,beginGame,chooseUp,openLevelUp,get ebs(){return ebs},get pbs(){return pbs},get gems(){return gems},get pn(){return pn},save,settings,SHIPS,useUlt,applyPU,spawnEnemy,showHangar,touch,SA};
+window.__na={get G(){return G},get pl(){return pl},get PS(){return PS},get state(){return state},get fps(){return fpsAvg},get frames(){return frameN},enemies,startRun,UPS,dir,takeUpgrade,spawnBoss,startWave,killEnemy,hurtPlayer,beginGame,chooseUp,openLevelUp,get ebs(){return ebs},get pbs(){return pbs},get gems(){return gems},get pn(){return pn},save,settings,SHIPS,useUlt,applyPU,spawnEnemy,showHangar,touch,SA};
 boot();
 </script>
 <script>
@@ -2693,7 +2695,10 @@ window.NA_APK='https://github.com/Ahmetyakan43/neon-abyss/releases/latest/downlo
       if(k!==last){last=k;L('state',Object.assign(s,{fps:Math.round(a.fps||0),t:a.G?+a.G.time.toFixed(1):0,score:a.G?Math.floor(a.G.score):0}))}
     },400);
     document.fonts.ready.then(()=>L('fonts',{faces:faces(),chakra700:document.fonts.check('700 20px "Chakra Petch"')}));
-    setInterval(()=>{const a=na();if(a)L('fps',{fps:Math.round(a.fps||0),q:a.settings.quality})},15000);
+    /* gerçek kare hızı: son örnekten beri çizilen kare sayısı / geçen süre (ort = yumuşatılmış değer) */
+    let f0=0,t0=performance.now();
+    setInterval(()=>{const a=na();if(!a)return;const n=a.frames||0,t=performance.now();
+      L('fps',{fps:+((n-f0)*1000/(t-t0)).toFixed(1),avg:Math.round(a.fps||0),q:a.settings.quality,st:a.state,gt:a.G?+a.G.time.toFixed(1):0});f0=n;t0=t},15000);
   }
 })();
 </script>
