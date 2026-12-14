@@ -2607,7 +2607,10 @@ boot();
 if('serviceWorker' in navigator&&location.protocol!=='file:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 (function(){
   let dip=null;
-  const standalone=matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  /* Android uygulaması (WebView) içinde miyiz? Orada zaten tam ekran açılır: Tam Ekran / Kur düğmeleri gereksiz */
+  const inApp=/; wv\)/.test(navigator.userAgent)||!!window.Capacitor;
+  if(inApp)['btnFs','btnFs2'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display='none'});
+  const standalone=inApp||matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   function addBtn(label,fn){
     if(document.getElementById('btnInstall')||standalone)return;
     const b=document.createElement('button');b.className='btn small';b.id='btnInstall';b.textContent=label;b.onclick=fn;

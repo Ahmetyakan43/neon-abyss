@@ -1,0 +1,7 @@
+{
+  "appId": "com.neonabyss.game",
+  "appName": "NEON ABYSS",
+  "webDir": "www",
+  "backgroundColor": "#02030a",
+  "server": { "androidScheme": "https" }
+}
