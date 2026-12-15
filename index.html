@@ -168,7 +168,7 @@ button{font:inherit;color:inherit;touch-action:manipulation}
   <div class="row" id="modeRow"></div>
   <div class="mdesc" id="modeDesc"></div>
   <div class="row chips" id="mutRow"></div>
-  <button class="btn primary" id="btnPlay">OYNA</button>
+  <div class="row" id="playRow"><button class="btn primary" id="btnContinue" style="display:none">DEVAM ET</button><button class="btn primary" id="btnPlay">OYNA</button></div>
   <div class="row">
     <button class="btn small" id="btnHangar">◆ Hangar</button>
     <button class="btn small" id="btnHow">Nasıl Oynanır</button>
@@ -951,6 +951,7 @@ function startWave(n){
     ring(pl.x,pl.y,10,600,.9,boss?340:185,4);
   }
   if(n>G.bestWave)G.bestWave=n;
+  if(G&&!G.demo&&typeof saveCheckpoint==='function')saveCheckpoint();
 }
 
 /* ---------- hasar / ölüm ---------- */
@@ -2442,22 +2443,47 @@ function startDemo(){
   recalc();pl.hp=pl.maxHp;dir.wave=1;startWave(1);
 }
 function restartDemo(){startDemo()}
+
+/* ---- ilerleme kaydı: dalga başında, duraklatınca, her 8 sn'de; "DEVAM ET" ile kaldığın dalgadan sürer ---- */
+let ckSkip=false,ckT=8;
+function saveCheckpoint(){
+  if(ckSkip||!G||G.demo||!pl||pl.dead||state==='over'||state==='victory'||state==='dead')return;
+  store.set('ckpt',{v:1,idx:G.idx,cfg:G.cfg,wave:dir.wave,ups:G.ups,level:G.level,xp:G.xp,score:G.score,kills:G.kills,time:G.time,hp:pl.hp,rerolls:G.rerolls,revives:G.revives,
+    bosses:G.bosses,maxCombo:G.maxCombo,elites:G.elites,pus:G.pus,ults:G.ults,grazes:G.grazes,bestWave:G.bestWave,nova:pl.nova,ts:Date.now()});
+}
+function loadCkpt(){const c=store.get('ckpt',null);return c&&c.v===1&&SHIPS[c.idx]&&c.cfg&&c.wave>=1?c:null}
+function clearCkpt(){store.set('ckpt',null);refreshContinue()}
+function refreshContinue(){
+  const c=loadCkpt(),b=$('btnContinue');if(!b)return;
+  b.style.display=c?'':'none';if(c)b.textContent='DEVAM ET · DALGA '+c.wave;
+}
+function continueRun(){
+  const c=loadCkpt();if(!c)return false;
+  Snd.init();Snd.resume();Snd.play('ui');show('menu',false);show('hangar',false);
+  ckSkip=true;startRun(c.idx,{cfg:c.cfg});
+  Object.assign(G,{ups:c.ups,level:c.level,xp:c.xp,need:xpNeed(c.level),pending:0,score:c.score,kills:c.kills,time:c.time,rerolls:c.rerolls,revives:c.revives,bosses:c.bosses,
+    maxCombo:c.maxCombo,elites:c.elites,pus:c.pus,ults:c.ults,grazes:c.grazes});
+  recalc();pl.hp=Math.min(pl.maxHp,Math.max(1,c.hp));pl.nova=c.nova||0;if(G.ups.shield)G.shieldReady=true;
+  dir.budget=3;ckSkip=false;startWave(c.wave);
+  Snd.setMusic(true,0,false);canvas.classList.add('nocur');keepAwake();presenceNow(true);toast('Kaldığın yerden devam: dalga '+c.wave);
+  return true;
+}
 function demoUpgrade(){const pool=Object.keys(UPS).filter(id=>!UPS[id].evo&&(G.ups[id]||0)<UPS[id].max);if(pool.length)takeUpgrade(pick(pool))}
 
 function anyOverlay(){return $('settings').classList.contains('show')||$('how').classList.contains('show')||$('hangar').classList.contains('show')}
 function beginGame(){
   Snd.init();Snd.resume();Snd.play('ui');show('menu',false);show('hangar',false);
   const cfg=currentCfg();
-  startRun(cfg.ship,{cfg});save.runs++;saveAll();Snd.setMusic(true,0,false);canvas.classList.add('nocur');keepAwake();presenceNow(true);
+  clearCkpt();startRun(cfg.ship,{cfg});save.runs++;saveAll();Snd.setMusic(true,0,false);canvas.classList.add('nocur');keepAwake();presenceNow(true);
 }
 function pauseGame(){
-  if(state!=='play')return;state='pause';resetTouch();
+  if(state!=='play')return;state='pause';resetTouch();saveCheckpoint();
   $('pauseInfo').textContent=`Dalga ${dir.wave} · Seviye ${G.level} · Skor ${fmt(G.score)}`;show('pause',true);canvas.classList.remove('nocur');Snd.suspend();
 }
 function resumeGame(){if(state!=='pause')return;show('pause',false);show('settings',false);state='play';canvas.classList.add('nocur');Snd.resume();keepAwake()}
 function toMenu(){
   show('pause',false);show('over',false);show('levelup',false);show('settings',false);show('hangar',false);show('menu',true);canvas.classList.remove('nocur');
-  Snd.resume();Snd.setMusic(true,0,false);startDemo();buildMenu();presenceNow(false);
+  Snd.resume();Snd.setMusic(true,0,false);startDemo();buildMenu();presenceNow(false);refreshContinue();
 }
 function onBlurPause(){if(state==='play')pauseGame()}
 /* Android geri tuşu / geri hareketi (uygulama kabuğu çağırır). true = olay burada tüketildi, uygulama kapanmaz. */
@@ -2525,7 +2551,7 @@ function reroll(){if(state!=='levelup'||G.rerolls<=0)return;G.rerolls--;curOpts=
 /* ---- bitiş ekranları ---- */
 const TIPS=['İpucu: Düşman mermisine çok yaklaşmak (sıyırma) ulti barını hızlı doldurur.','İpucu: Dash sırasında dokunulmazsın — kalabalığın içinden kayıp geç.','İpucu: Taçlı elit düşmanlar her zaman bir güçlendirici düşürür.','İpucu: Hangar\'daki "Çekirdek Madeni" kazandığın çekirdeği artırır.','İpucu: Kara Delik + Plazma Aurası = Olay Ufku evrimi.','İpucu: Patron ödülü kartı her zaman seçebileceğin bir şeydir; evrim kartları çok güçlüdür.','İpucu: Günlük meydan okuma herkes için aynı — arkadaşlarınla karşılaştır.','İpucu: Telefonda sol elini kullanıyorsan Ayarlar\'dan tarafları değiştir.','İpucu: Ulti\'yi kritik anlar için sakla, ama bir patron fazında mutlaka kullan.'];
 function showGameOver(win){
-  state=win?'victory':'over';canvas.classList.remove('nocur');resetTouch();
+  state=win?'victory':'over';canvas.classList.remove('nocur');resetTouch();clearCkpt();
   checkAch();
   const rec=G.score>save.best;
   if(rec)save.best=Math.floor(G.score);if(G.bestWave>save.bestWave)save.bestWave=G.bestWave;save.kills+=G.kills;if(G.maxCombo>save.bestCombo)save.bestCombo=G.maxCombo;if(win)save.won=true;
@@ -2569,7 +2595,7 @@ function syncSettings(){
   $('scan').style.display=settings.scan?'block':'none';
 }
 function bindUI(){
-  $('btnPlay').onclick=beginGame;
+  $('btnPlay').onclick=beginGame;$('btnContinue').onclick=continueRun;refreshContinue();
   $('btnHangar').onclick=()=>{Snd.init();Snd.play('ui');showHangar()};
   $('btnHangarBack').onclick=()=>{show('hangar',false);Snd.play('ui');if(state==='over'||state==='victory'||state==='dead')toMenu();else buildMenu()};
   $('btnHangar2').onclick=()=>{show('over',false);showHangar()};
@@ -2622,6 +2648,7 @@ function frame(now){
   requestAnimationFrame(frame);
   const t=now/1000,raw=t-lastT;lastT=t;if(raw<=0)return;const dt=Math.min(raw,.05);
   frameN++;
+  if(state==='play'&&!G.demo&&(ckT-=raw)<=0){ckT=8;saveCheckpoint()}
   if(raw<1.5)fpsAvg+=((1/raw)-fpsAvg)*.05;
   readInput();handleKeys();
   if(state==='play'||state==='menu'||state==='dead')updateWorld(dt);
